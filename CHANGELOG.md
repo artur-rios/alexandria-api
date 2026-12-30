@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The core logs again. Since the HTTP server was removed in 0.7.0 nothing installed a log subscriber, so every event the
+  two crates emit was dropped and `logging.level` was read by nothing. `alexandria_index_init` now writes them to
+  standard error at `logging.level` and above, one line each, in colour only on a terminal. The first initialization of
+  a process decides the level, and an embedder that installed its own subscriber first keeps it (`alexandria-ffi`).
+
+### Changed
+
+- `alexandria-core` no longer links `serde_json` outside its tests: it was a dependency that only test code used.
+- `.cargo/audit.toml` no longer ignores the two advisories that came through `jsonwebtoken`, which left with the login.
+
 ## [0.7.0] - 2026-11-22
 
 The core has no login any more. It only ever runs locally, for the person at the machine, and the desktop front-end

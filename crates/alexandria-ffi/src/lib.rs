@@ -1,13 +1,14 @@
 #![deny(unsafe_code)]
 
 use std::ffi::{CStr, CString};
+use std::io::IsTerminal;
 use std::os::raw::{c_char, c_int};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use tokio::runtime::{Builder, Runtime};
 
 use alexandria_core::catalog::runs::{RunKind, RunPriority};
-use alexandria_core::config::Settings;
+use alexandria_core::config::{LogLevel, Settings};
 use alexandria_core::errors::DomainError;
 use alexandria_core::migrate::migrate_database;
 use alexandria_core::services::{build_services, Services};
@@ -324,6 +325,7 @@ pub extern "C" fn alexandria_index_init(db_path: *const c_char) -> c_int {
             }
         }
         let mut settings = load_settings();
+        init_logging(&settings.logging.level);
         settings.database.path = path.clone();
         let _ = runtime();
         let result = runtime().block_on(async {
@@ -358,6 +360,46 @@ pub extern "C" fn alexandria_index_init(db_path: *const c_char) -> c_int {
             Err(_) => INDEX_ERR_OTHER,
         }
     })
+}
+
+/// The subscriber that writes the crates' log events to `writer`, one line
+/// each, at `level` and above.
+fn log_subscriber<W>(
+    level: &LogLevel,
+    writer: W,
+    ansi: bool,
+) -> impl tracing::Subscriber + Send + Sync + 'static
+where
+    W: for<'writer> tracing_subscriber::fmt::MakeWriter<'writer> + Send + Sync + 'static,
+{
+    let max_level = match level {
+        LogLevel::Error => tracing::Level::ERROR,
+        LogLevel::Warn => tracing::Level::WARN,
+        LogLevel::Info => tracing::Level::INFO,
+        LogLevel::Debug => tracing::Level::DEBUG,
+        LogLevel::Trace => tracing::Level::TRACE,
+    };
+    tracing_subscriber::fmt()
+        .with_max_level(max_level)
+        .with_writer(writer)
+        .with_ansi(ansi)
+        .finish()
+}
+
+/// Send the crates' log events to standard error at `logging.level`.
+///
+/// Nothing else in the process does: the HTTP server installed the
+/// subscriber, and when it was removed every event the two crates emit was
+/// dropped. A process has one subscriber for its whole life, so the first
+/// call decides the level, and a later `alexandria_index_init` — or an
+/// embedder or a test that installed its own first — leaves that one in
+/// place. Colour only when standard error is a terminal, so a redirected log
+/// holds no escape codes.
+fn init_logging(level: &LogLevel) {
+    use tracing_subscriber::util::SubscriberInitExt;
+
+    let subscriber = log_subscriber(level, std::io::stderr, std::io::stderr().is_terminal());
+    let _ = subscriber.try_init();
 }
 
 /// Load settings from `ALEXANDRIA_CONFIG` or `config.toml`, then the
@@ -3793,6 +3835,66 @@ pub extern "C" fn alexandria_library_remove(uuid: *const c_char) -> LibraryJsonR
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Where a test's subscriber writes, so the test can read it back.
+    #[derive(Clone, Default)]
+    struct CapturedLog(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for CapturedLog {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("captured log").extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// What `emit` logs through a subscriber built for `level`.
+    fn logged_at(level: LogLevel, emit: impl FnOnce()) -> String {
+        let captured = CapturedLog::default();
+        let writer = captured.clone();
+        let subscriber = log_subscriber(&level, move || writer.clone(), false);
+        tracing::subscriber::with_default(subscriber, emit);
+        let bytes = captured.0.lock().expect("captured log").clone();
+        String::from_utf8(bytes).expect("a utf-8 log")
+    }
+
+    #[test]
+    fn given_the_info_level_when_events_are_logged_then_info_is_written_and_debug_is_not() {
+        let text = logged_at(LogLevel::Info, || {
+            tracing::info!(files = 3, "indexed a folder");
+            tracing::debug!("walked a folder");
+        });
+
+        assert!(text.contains("indexed a folder"), "{text}");
+        assert!(text.contains("files=3"), "{text}");
+        assert!(!text.contains("walked a folder"), "{text}");
+    }
+
+    #[test]
+    fn given_the_warn_level_when_events_are_logged_then_only_warnings_and_errors_are_written() {
+        let text = logged_at(LogLevel::Warn, || {
+            tracing::error!("the disk is gone");
+            tracing::warn!("a file could not be read");
+            tracing::info!("indexed a folder");
+        });
+
+        assert!(text.contains("the disk is gone"), "{text}");
+        assert!(text.contains("a file could not be read"), "{text}");
+        assert!(!text.contains("indexed a folder"), "{text}");
+    }
+
+    /// A process keeps its first subscriber: a second `alexandria_index_init`
+    /// must neither panic nor change the level.
+    #[test]
+    fn given_logging_installed_when_installed_again_then_the_first_level_stays() {
+        init_logging(&LogLevel::Error);
+        init_logging(&LogLevel::Trace);
+
+        assert!(!tracing::enabled!(tracing::Level::INFO));
+    }
 
     // `parse_priority` and `map_run_err_code` are pure logic with no
     // filesystem or database behind them, so they are unit-tested here

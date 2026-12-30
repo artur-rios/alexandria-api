@@ -53,10 +53,11 @@ choices instead of restating them, so that:
 | **uuid** | `1` (`v4`, `serde`) | both crates | public UUID identifiers for entities (`Uuid` v4); the FFI parses the ones a caller passes |
 | **chrono** | `0.4` (`serde`) | alexandria-core | UTC timestamps (`DateTime<Utc>`) on catalog records and behind the `Clock` port; stored through sqlx's `chrono` feature |
 | **serde** | `1` (`derive`) | alexandria-core | `Serialize` / `Deserialize` on the models the FFI answers with and on the settings read from `config.toml` |
-| **serde_json** | `1` | both crates | JSON across the FFI boundary: `alexandria-ffi` parses the JSON arguments and writes every JSON answer. The core declares it too, and uses it only in its unit tests. |
+| **serde_json** | `1` | both crates | JSON across the FFI boundary: `alexandria-ffi` parses the JSON arguments and writes every JSON answer. The core has it as a dev-dependency: its tests assert the JSON shape of the catalog types. |
 | **base64** | `0.23` | alexandria-ffi | encodes a comic page's and a thumbnail's bytes into their JSON answer (`alexandria_comic_page`, `alexandria_file_thumbnail`) |
 | **image** | `0.25` (no default features; `jpeg`, `png`, `webp`, `gif`, `bmp`, `tiff`) | alexandria-core | thumbnails (UC-40): decodes a still, a cover, a comic page or a video frame, downscales it and encodes the JPEG. The formats are the raster extensions the indexer classifies as images; SVG is refused. |
 | **tracing** | `0.1` | both crates | structured log events (`error!`, `warn!`, `info!`, `debug!`); see §6 |
+| **tracing-subscriber** | `0.3` (`env-filter`) | alexandria-ffi | writes those events to standard error at `logging.level`, installed by `alexandria_index_init`; see §6 |
 | **thiserror** | `2` | alexandria-core | the typed domain error enum, `DomainError` |
 | **toml** | `1` | alexandria-core | `config.toml` parsing; the `ALEXANDRIA_*` overrides are read by hand beside it |
 | **cbindgen** | `0.29` | alexandria-ffi (build) | generates the C header consumed by Flutter FFI (`build.rs` writes `src/header.h`) |
@@ -64,8 +65,8 @@ choices instead of restating them, so that:
 | **walkdir** | `3` | alexandria-core | recursive tree walk performed by the indexer (UC-01) |
 | **futures-util** | `0.3` (no default features; `std`, `async-await`) | alexandria-core | `buffer_unordered`, the bounded-concurrency combinator the index and re-index walks are built on (FR-FC-08) |
 
-The crates only the tests use (`tempfile`, `little_exif`, `tracing-subscriber`)
-are in §7.
+The crates only the tests use (`tempfile`, `little_exif`) are in §7, with the
+tests' own use of `tracing-subscriber`.
 
 Blocking filesystem work — the tree walk, each entry's `stat`, and every
 metadata parse in §3.1 — is dispatched to Tokio's blocking pool via
@@ -140,7 +141,7 @@ unit tests substitute in-memory fakes (see the
 | Concern | Technology | Version | How it is used |
 | --- | --- | --- | --- |
 | Input validation | hand-written `validate_*` functions in alexandria-core | — | one function per validated value, called by the handler (see §3) |
-| Logging | **tracing** | `0.1` | both crates emit structured events. Neither installs a subscriber: the HTTP server's start-up did, and it went in 0.7.0, so `tracing-subscriber` is now a test dependency (§7). See the [Operations & Infrastructure Document](Operations%20%26%20Infrastructure%20Document.md) §4 |
+| Logging | **tracing** | `0.1` | both crates emit structured events, and `alexandria_index_init` installs the **tracing-subscriber** (`0.3`) that writes them to standard error at `logging.level`. See the [Operations & Infrastructure Document](Operations%20%26%20Infrastructure%20Document.md) §4 |
 | Error / result model | typed domain errors via **thiserror**; `Result<T, E>` everywhere | `2` | commands/queries return `Result<T, DomainError>`; the FFI layer maps `DomainError` to each call family's status codes |
 | API documentation | System Requirements Document §5 + rustdoc on each `extern "C"` function | — | the FFI calls table is the contract; cbindgen carries the doc comments into the C header (see §3). |
 | Configuration | **toml** + env overrides | `1` | `config.toml` read when the core is initialized; the `ALEXANDRIA_*` env namespace overrides keys |
@@ -165,7 +166,7 @@ section is the canonical list of the tools and versions.
 | Test data generation | factory and builder helpers in `crates/alexandria-core/tests/common/mod.rs` | — | builders for entities and commands |
 | Integration dependencies | on-disk or in-memory SQLite; temp-dir filesystem fakes through **tempfile** | `3` | see the Testing Specification §7.2 |
 | Fixture files | **little_exif** | `0.6` | writes EXIF into the JPEGs the image-metadata tests read. The readers in §3 and §3.1 (`image`, `lofty`, `lopdf`, `zip`, `ffmpeg-next`) also build the fixtures of the tests. |
-| Log capture | **tracing-subscriber** | `0.3` (`env-filter`) | a dev-dependency of `alexandria-core`: shows the indexer's warnings in `tests/throughput.rs` and counts queries in `tests/browse_batching.rs` |
+| Log capture | **tracing-subscriber** | `0.3` (`env-filter`) | also a dev-dependency of `alexandria-core`: shows the indexer's warnings in `tests/throughput.rs` and counts queries in `tests/browse_batching.rs` |
 | CI system packages | ffmpeg's C development libraries, `pkg-config`, `clang` | the image's (Debian bookworm) | installed with apt by `ci/apt-packages.sh` when the image lacks them |
 | Performance measurement | GitHub Actions, on the mirror (`.github/workflows/ci.yml`) | `ubuntu-latest`, Rust `stable` | non-gating; runs `tests/throughput.rs` after a merge to `develop` or `main` |
 
