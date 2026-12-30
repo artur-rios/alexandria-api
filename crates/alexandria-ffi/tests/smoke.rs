@@ -175,7 +175,7 @@ fn wait_for_count(label: &str, expected: i64, read: impl Fn() -> i64) -> i64 {
 }
 
 fn wait_for_files(expected: i64) -> i64 {
-    wait_for_count("files", expected, || alexandria_index_count_files())
+    wait_for_count("files", expected, alexandria_index_count_files)
 }
 
 /// Index `root` the only way there is: add it as a library, which opens its
@@ -406,7 +406,7 @@ fn wait_for_run_terminal(run_id: &str) -> serde_json::Value {
 
 /// Wait until `missing_at IS NOT NULL` count reaches `expected` missing files.
 fn wait_for_missing(expected: i64) -> i64 {
-    wait_for_count("missing", expected, || alexandria_index_count_missing())
+    wait_for_count("missing", expected, alexandria_index_count_missing)
 }
 
 /// Task 4 rewrote what a re-index detects a change *by* — a `stat` call

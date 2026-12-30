@@ -3367,165 +3367,6 @@ pub unsafe extern "C" fn alexandria_free_string(ptr: *mut c_char) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // `parse_priority` and `map_run_err_code` are pure logic with no
-    // filesystem or database behind them, so they are unit-tested here
-    // rather than through an FFI call in `tests/`.
-
-    /// The boundary itself: a panic inside a guarded body must reach the
-    /// caller as the family's status code, not as an unwind that ends the
-    /// embedder's process.
-    #[test]
-    fn given_a_body_that_panics_when_it_is_guarded_then_the_caller_gets_the_status() {
-        let answered = ffi_guard(FILE_ERR_OTHER, || panic!("a decoder gave up"));
-
-        assert_eq!(answered, FILE_ERR_OTHER);
-    }
-
-    /// The struct-returning half of the same contract: a `json` of NULL and a
-    /// status, which is what every failure on those calls already looks like.
-    #[test]
-    fn given_a_body_that_panics_when_it_returns_a_struct_then_json_is_null() {
-        let answered = ffi_guard(FileJsonResult::err(FILE_ERR_OTHER), || {
-            panic!("a decoder gave up")
-        });
-
-        assert_eq!(answered.status, FILE_ERR_OTHER);
-        assert!(answered.json.is_null());
-    }
-
-    /// A guard that swallowed the ordinary answer would be worse than no
-    /// guard at all.
-    #[test]
-    fn given_a_body_that_returns_when_it_is_guarded_then_its_answer_is_passed_through() {
-        let answered = ffi_guard(FILE_ERR_OTHER, || FILE_OK);
-
-        assert_eq!(answered, FILE_OK);
-    }
-
-    /// One panic must not cost every later call. The services lock is read
-    /// through `locked_services`, which ignores poisoning — without that, a
-    /// caught panic taken while the lock was held would leave every
-    /// subsequent call unwrapping a poisoned mutex for the life of the
-    /// process, which is the outcome the guard exists to prevent.
-    #[test]
-    fn given_the_services_lock_is_poisoned_when_it_is_read_then_it_still_answers() {
-        let lock = services_slot();
-        let poisoned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _guard = lock.lock().unwrap();
-            panic!("while holding the lock");
-        }));
-        assert!(
-            poisoned.is_err(),
-            "the test did not actually poison the lock"
-        );
-        assert!(lock.is_poisoned());
-
-        // The point: this reads rather than panicking a second time.
-        let _ = locked_services();
-    }
-
-    #[test]
-    fn given_low_when_priority_parsed_then_low() {
-        assert_eq!(parse_priority(Some("low".to_string())), RunPriority::Low);
-    }
-
-    #[test]
-    fn given_normal_when_priority_parsed_then_normal() {
-        assert_eq!(
-            parse_priority(Some("normal".to_string())),
-            RunPriority::Normal
-        );
-    }
-
-    #[test]
-    fn given_none_when_priority_parsed_then_normal() {
-        assert_eq!(parse_priority(None), RunPriority::Normal);
-    }
-
-    #[test]
-    fn given_garbage_string_when_priority_parsed_then_normal() {
-        assert_eq!(
-            parse_priority(Some("URGENT!!1".to_string())),
-            RunPriority::Normal
-        );
-    }
-
-    #[test]
-    fn given_uppercase_low_when_priority_parsed_then_normal() {
-        // Case-sensitive on purpose — the documented spelling is lowercase,
-        // and accepting a wider set would make a second spelling the app
-        // could come to depend on.
-        assert_eq!(parse_priority(Some("Low".to_string())), RunPriority::Normal);
-    }
-
-    // `parse_resume_priority` is the three-valued twin: `"low"`/`"normal"`
-    // are requests, everything else means "keep the run's width".
-
-    #[test]
-    fn given_low_when_resume_priority_parsed_then_low() {
-        assert_eq!(
-            parse_resume_priority(Some("low".to_string())),
-            Some(RunPriority::Low)
-        );
-    }
-
-    #[test]
-    fn given_normal_when_resume_priority_parsed_then_normal() {
-        // Not the same as absent — this is a request to widen a throttled
-        // run back out.
-        assert_eq!(
-            parse_resume_priority(Some("normal".to_string())),
-            Some(RunPriority::Normal)
-        );
-    }
-
-    #[test]
-    fn given_none_when_resume_priority_parsed_then_keep_the_current_width() {
-        // The backward-compatible call: every embedder written before
-        // `alexandria_index_resume` took a `priority` passes NULL, and a run
-        // they throttled down must stay throttled down.
-        assert_eq!(parse_resume_priority(None), None);
-    }
-
-    #[test]
-    fn given_garbage_string_when_resume_priority_parsed_then_keep_the_current_width() {
-        assert_eq!(parse_resume_priority(Some("URGENT!!1".to_string())), None);
-    }
-
-    #[test]
-    fn given_uppercase_low_when_resume_priority_parsed_then_keep_the_current_width() {
-        // Case-sensitive for the reason `parse_priority` is, but falling
-        // back to "keep" rather than to `Normal`: the run already has a
-        // width, so there is a better answer available than a default.
-        assert_eq!(parse_resume_priority(Some("Low".to_string())), None);
-    }
-
-    #[test]
-    fn given_invalid_state_when_run_err_mapped_then_run_err_invalid_state() {
-        assert_eq!(
-            map_run_err_code(DomainError::InvalidState),
-            RUN_ERR_INVALID_STATE
-        );
-    }
-
-    #[test]
-    fn given_not_found_when_run_err_mapped_then_run_err_not_found() {
-        assert_eq!(map_run_err_code(DomainError::NotFound), RUN_ERR_NOT_FOUND);
-    }
-
-    #[test]
-    fn given_invalid_input_when_run_err_mapped_then_run_err_invalid_input() {
-        assert_eq!(
-            map_run_err_code(DomainError::InvalidInput("bad".into())),
-            RUN_ERR_INVALID_INPUT
-        );
-    }
-}
-
 /// FFI status codes returned by library operations (libraries design). Its
 /// own set, per the convention above; `LIBRARY_OK == FILE_OK == 0`.
 pub const LIBRARY_OK: c_int = 0;
@@ -3947,4 +3788,163 @@ pub extern "C" fn alexandria_library_remove(uuid: *const c_char) -> LibraryJsonR
             Err(err) => map_library_err(err),
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // `parse_priority` and `map_run_err_code` are pure logic with no
+    // filesystem or database behind them, so they are unit-tested here
+    // rather than through an FFI call in `tests/`.
+
+    /// The boundary itself: a panic inside a guarded body must reach the
+    /// caller as the family's status code, not as an unwind that ends the
+    /// embedder's process.
+    #[test]
+    fn given_a_body_that_panics_when_it_is_guarded_then_the_caller_gets_the_status() {
+        let answered = ffi_guard(FILE_ERR_OTHER, || panic!("a decoder gave up"));
+
+        assert_eq!(answered, FILE_ERR_OTHER);
+    }
+
+    /// The struct-returning half of the same contract: a `json` of NULL and a
+    /// status, which is what every failure on those calls already looks like.
+    #[test]
+    fn given_a_body_that_panics_when_it_returns_a_struct_then_json_is_null() {
+        let answered = ffi_guard(FileJsonResult::err(FILE_ERR_OTHER), || {
+            panic!("a decoder gave up")
+        });
+
+        assert_eq!(answered.status, FILE_ERR_OTHER);
+        assert!(answered.json.is_null());
+    }
+
+    /// A guard that swallowed the ordinary answer would be worse than no
+    /// guard at all.
+    #[test]
+    fn given_a_body_that_returns_when_it_is_guarded_then_its_answer_is_passed_through() {
+        let answered = ffi_guard(FILE_ERR_OTHER, || FILE_OK);
+
+        assert_eq!(answered, FILE_OK);
+    }
+
+    /// One panic must not cost every later call. The services lock is read
+    /// through `locked_services`, which ignores poisoning — without that, a
+    /// caught panic taken while the lock was held would leave every
+    /// subsequent call unwrapping a poisoned mutex for the life of the
+    /// process, which is the outcome the guard exists to prevent.
+    #[test]
+    fn given_the_services_lock_is_poisoned_when_it_is_read_then_it_still_answers() {
+        let lock = services_slot();
+        let poisoned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = lock.lock().unwrap();
+            panic!("while holding the lock");
+        }));
+        assert!(
+            poisoned.is_err(),
+            "the test did not actually poison the lock"
+        );
+        assert!(lock.is_poisoned());
+
+        // The point: this reads rather than panicking a second time.
+        let _ = locked_services();
+    }
+
+    #[test]
+    fn given_low_when_priority_parsed_then_low() {
+        assert_eq!(parse_priority(Some("low".to_string())), RunPriority::Low);
+    }
+
+    #[test]
+    fn given_normal_when_priority_parsed_then_normal() {
+        assert_eq!(
+            parse_priority(Some("normal".to_string())),
+            RunPriority::Normal
+        );
+    }
+
+    #[test]
+    fn given_none_when_priority_parsed_then_normal() {
+        assert_eq!(parse_priority(None), RunPriority::Normal);
+    }
+
+    #[test]
+    fn given_garbage_string_when_priority_parsed_then_normal() {
+        assert_eq!(
+            parse_priority(Some("URGENT!!1".to_string())),
+            RunPriority::Normal
+        );
+    }
+
+    #[test]
+    fn given_uppercase_low_when_priority_parsed_then_normal() {
+        // Case-sensitive on purpose — the documented spelling is lowercase,
+        // and accepting a wider set would make a second spelling the app
+        // could come to depend on.
+        assert_eq!(parse_priority(Some("Low".to_string())), RunPriority::Normal);
+    }
+
+    // `parse_resume_priority` is the three-valued twin: `"low"`/`"normal"`
+    // are requests, everything else means "keep the run's width".
+
+    #[test]
+    fn given_low_when_resume_priority_parsed_then_low() {
+        assert_eq!(
+            parse_resume_priority(Some("low".to_string())),
+            Some(RunPriority::Low)
+        );
+    }
+
+    #[test]
+    fn given_normal_when_resume_priority_parsed_then_normal() {
+        // Not the same as absent — this is a request to widen a throttled
+        // run back out.
+        assert_eq!(
+            parse_resume_priority(Some("normal".to_string())),
+            Some(RunPriority::Normal)
+        );
+    }
+
+    #[test]
+    fn given_none_when_resume_priority_parsed_then_keep_the_current_width() {
+        // The backward-compatible call: every embedder written before
+        // `alexandria_index_resume` took a `priority` passes NULL, and a run
+        // they throttled down must stay throttled down.
+        assert_eq!(parse_resume_priority(None), None);
+    }
+
+    #[test]
+    fn given_garbage_string_when_resume_priority_parsed_then_keep_the_current_width() {
+        assert_eq!(parse_resume_priority(Some("URGENT!!1".to_string())), None);
+    }
+
+    #[test]
+    fn given_uppercase_low_when_resume_priority_parsed_then_keep_the_current_width() {
+        // Case-sensitive for the reason `parse_priority` is, but falling
+        // back to "keep" rather than to `Normal`: the run already has a
+        // width, so there is a better answer available than a default.
+        assert_eq!(parse_resume_priority(Some("Low".to_string())), None);
+    }
+
+    #[test]
+    fn given_invalid_state_when_run_err_mapped_then_run_err_invalid_state() {
+        assert_eq!(
+            map_run_err_code(DomainError::InvalidState),
+            RUN_ERR_INVALID_STATE
+        );
+    }
+
+    #[test]
+    fn given_not_found_when_run_err_mapped_then_run_err_not_found() {
+        assert_eq!(map_run_err_code(DomainError::NotFound), RUN_ERR_NOT_FOUND);
+    }
+
+    #[test]
+    fn given_invalid_input_when_run_err_mapped_then_run_err_invalid_input() {
+        assert_eq!(
+            map_run_err_code(DomainError::InvalidInput("bad".into())),
+            RUN_ERR_INVALID_INPUT
+        );
+    }
 }
