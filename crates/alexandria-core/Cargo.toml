@@ -18,7 +18,6 @@ lofty.workspace = true
 lopdf.workspace = true
 quick-xml.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
@@ -31,6 +30,9 @@ zip.workspace = true
 
 [dev-dependencies]
 little_exif.workspace = true
+# Tests only: the catalog types' JSON shape is asserted through it; the crate
+# itself only derives `serde`'s traits.
+serde_json.workspace = true
 tempfile.workspace = true
 toml.workspace = true
 # Tests only: the indexer logs each unindexable file at `warn` with its path

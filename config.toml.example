@@ -50,7 +50,9 @@ low_priority_concurrency = 1
 retention_days = 30
 
 [logging]
-# One of: "error", "warn", "info", "debug", "trace".
+# One of: "error", "warn", "info", "debug", "trace". Events at this level and
+# above are written to standard error; the first initialization of a process
+# decides it.
 level = "info"
 
 [playback]

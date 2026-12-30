@@ -27,8 +27,8 @@ in the delivery flow is defined in the
    unit-tested against repository **traits**; persistence and filesystem behavior
    are integration-tested through the real surface, the FFI's C calls.
 3. **Isolation in unit tests.** Repository collaborators are
-   replaced by hand-written fakes (or `mockall` mocks where stateful expectations
-   help); no real database, no real filesystem, no real network in unit tests.
+   replaced by hand-written fakes; no real database, no real filesystem, no
+   real network in unit tests.
 4. **Realism in integration tests.** SQLite (on-disk or in-memory) and a real
    temp directory for the filesystem are exercised end-to-end through the FFI's
    C calls, asserting on their status codes and JSON and on the catalog and disk
@@ -135,9 +135,9 @@ commands it issues to collaborators.
 | Filesystem port | fake filesystem returning canned bytes / recording writes |
 | Time | a `Clock` trait with a fixed faked clock (for retention-window tests) |
 
-Do not introduce a second mocking library; use `mockall` (see the
-[Technology Stack Document](Technology%20Stack%20Document.md)) or hand-written
-fakes only.
+Do not introduce a mocking library: no manifest has one (see the
+[Technology Stack Document](Technology%20Stack%20Document.md)), and the tests
+use hand-written fakes only.
 
 ### 6.3 Coverage per handler
 

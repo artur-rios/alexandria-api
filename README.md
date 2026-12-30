@@ -315,8 +315,8 @@ the two disagree, one of them is a bug.
 
 ## Changelog
 
-Notable changes are recorded in [CHANGELOG.md](./CHANGELOG.md). No release has
-been tagged yet.
+Notable changes are recorded in [CHANGELOG.md](./CHANGELOG.md). Releases are
+tagged `v<version>`; the latest is `v0.7.0`.
 
 ## Contributing
 
