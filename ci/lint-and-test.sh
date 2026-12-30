@@ -3,10 +3,11 @@
 # yggdrasil.yml runs it in the pinned stable Rust image from the repository's root.
 #
 # The workflow installed the ffmpeg development libraries with apt and the toolchain (with rustfmt and clippy)
-# with dtolnay/rust-toolchain; here the image is the toolchain (1.99.1 is what `stable` was), the libraries come
-# from ci/apt-packages.sh (as root, which is how the agents run checks), and the two components are added with
-# rustup. Swatinem/rust-cache's counterpart is yggdrasil's package cache (ci/lib/rust.sh's rust_cache): Cargo's
-# downloads and, through sccache, the dependencies' compiled crates are kept between runs when the agent has one.
+# with dtolnay/rust-toolchain; here the image is the toolchain (pinned in yggdrasil.yml; `stable` was 1.99.1
+# then), the libraries come from ci/apt-packages.sh (as root, which is how the agents run checks), and the two
+# components are added with rustup. Swatinem/rust-cache's counterpart is yggdrasil's package cache
+# (ci/lib/rust.sh's rust_cache): Cargo's downloads and, through sccache, the dependencies' compiled crates are
+# kept between runs when the agent has one.
 #
 # The dependencies are compiled twice per run, and that is Cargo, not a difference of flags: clippy's pass only checks
 # (rustc --emit=metadata, no code), and Cargo never reuses those for the test build, which needs the code too. Both

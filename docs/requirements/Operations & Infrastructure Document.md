@@ -182,8 +182,12 @@ holds them loads, and they are ignored, as are the `ALEXANDRIA_AUTH_*` and
 
 ## 4. Logging & Monitoring
 
-Logging uses structured, span-aware logs via `tracing` / `tracing-subscriber`
-(see the [Technology Stack Document](Technology%20Stack%20Document.md)).
+Logging uses structured events via `tracing` (see the
+[Technology Stack Document](Technology%20Stack%20Document.md)). The two crates
+only emit them: the subscriber that wrote them out was installed by the HTTP
+server's start-up and went with it, so `tracing-subscriber` is now a test
+dependency, nothing reads `logging.level` (§3), and nothing in this repository
+implements the format, destination and span-field rows below.
 
 | Concern | Approach |
 | --- | --- |
