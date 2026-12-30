@@ -48,10 +48,9 @@ in the delivery flow is defined in the
 | FFI function | Integration | `alexandria-ffi/tests/smoke.rs` |
 | Filesystem interactions (indexing, rename, text content) | Integration | integration tests using a temp dir |
 
-**Deliberately untested:** plain data-holder structs with no behavior, generated
-OpenAPI scaffolding, and the cbindgen-produced C header (validated at build time
-by the Flutter side). Serializers are exercised only through handler tests, not
-in isolation.
+**Deliberately untested:** plain data-holder structs with no behavior and the
+cbindgen-produced C header (validated at build time by the Flutter side).
+Serializers are exercised only through handler tests, not in isolation.
 
 ## 4. Test project layout
 
